@@ -341,51 +341,7 @@ export default function App() {
           </form>
         </div>
 
-        {/* CHANGE PASSWORD MODAL */}
-      {pwModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form
-            onSubmit={handleChangePassword}
-            className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-3.5 shadow-2xl"
-          >
-            <h3 className="text-lg font-bold text-[#121014]">Change Admin Password</h3>
-            <input
-              type="password"
-              required
-              placeholder="Current Password"
-              value={pwForm.currentPassword}
-              onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm"
-            />
-            <input
-              type="password"
-              required
-              minLength={6}
-              placeholder="New Password (min 6 chars)"
-              value={pwForm.newPassword}
-              onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm"
-            />
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setPwModal(false)}
-                className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="bg-[#7A132B] text-white px-5 py-2 rounded-full text-xs font-bold cursor-pointer"
-              >
-                Update Password
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {toast && (
+        {toast && (
           <div
             className={`fixed bottom-5 right-5 z-50 px-5 py-3 rounded-full text-xs font-bold shadow-xl text-white ${
               toast.type === 'error' ? 'bg-red-600' : 'bg-[#7A132B]'
