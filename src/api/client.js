@@ -4,8 +4,9 @@ const API_BASE =
 
 export async function apiFetch(path, options = {}) {
   const token = localStorage.getItem('bnh_admin_token');
+  const isFormData = options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {})
   };
@@ -20,4 +21,13 @@ export async function apiFetch(path, options = {}) {
     throw new Error(data.error || `Request failed (${res.status})`);
   }
   return data;
+}
+
+export async function uploadMedia(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  return apiFetch('/admin/upload', {
+    method: 'POST',
+    body: formData
+  });
 }
