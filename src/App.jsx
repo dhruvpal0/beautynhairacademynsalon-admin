@@ -89,8 +89,11 @@ export default function App() {
   const [categories, setCategories] = useState([]);
   const [beauticians, setBeauticians] = useState([]);
   const [coupons, setCoupons] = useState([]);
+  const [editingCouponId, setEditingCouponId] = useState(null);
+  const [couponUsageModal, setCouponUsageModal] = useState(null);
   const [inquiries, setInquiries] = useState({ partners: [], contacts: [] });
   const [careersData, setCareersData] = useState({ vacancies: [], applications: [] });
+  const [editingVacancyId, setEditingVacancyId] = useState(null);
   const [vacancyForm, setVacancyForm] = useState({
     title: '',
     department: 'Salon & Beauty',
@@ -143,7 +146,13 @@ export default function App() {
     discount_type: 'percent',
     discount_value: 20,
     min_order: 500,
-    max_discount: 500
+    max_discount: 500,
+    is_public: true,
+    allowed_phone: '',
+    max_uses_per_user: 0,
+    max_total_uses: 0,
+    expires_at: '',
+    description: ''
   });
 
   const isAdmin = user?.role === 'admin';
@@ -464,22 +473,40 @@ export default function App() {
 
   async function handleAddCoupon(e) {
     e.preventDefault();
+    setBusyAction('coupon-save');
     try {
-      await apiFetch('/admin/coupons', {
-        method: 'POST',
-        body: JSON.stringify(couponForm)
-      });
+      if (editingCouponId) {
+        await apiFetch(`/admin/coupons/${editingCouponId}`, {
+          method: 'PUT',
+          body: JSON.stringify(couponForm)
+        });
+        showToast('Coupon updated');
+      } else {
+        await apiFetch('/admin/coupons', {
+          method: 'POST',
+          body: JSON.stringify(couponForm)
+        });
+        showToast('Coupon created');
+      }
+      setEditingCouponId(null);
       setCouponForm({
         code: '',
         discount_type: 'percent',
         discount_value: 20,
         min_order: 500,
-        max_discount: 500
+        max_discount: 500,
+        is_public: true,
+        allowed_phone: '',
+        max_uses_per_user: 0,
+        max_total_uses: 0,
+        expires_at: '',
+        description: ''
       });
-      showToast('Coupon created');
       loadAdminData();
     } catch (err) {
       showToast(err.message, 'error');
+    } finally {
+      setBusyAction('');
     }
   }
 
@@ -1450,38 +1477,50 @@ export default function App() {
                 className="bg-white rounded-3xl border border-stone-200 p-6 space-y-3 h-fit"
               >
                 <h3 className="font-bold text-[#121014]">Add New Beautician</h3>
-                <input
-                  type="text"
-                  required
-                  placeholder="Full Name"
-                  value={beautForm.name}
-                  onChange={(e) => setBeautForm({ ...beautForm, name: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
-                <input
-                  type="tel"
-                  required
-                  placeholder="Phone Number"
-                  value={beautForm.phone}
-                  onChange={(e) => setBeautForm({ ...beautForm, phone: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="Specialty (e.g. Bridal & Facial)"
-                  value={beautForm.specialty}
-                  onChange={(e) => setBeautForm({ ...beautForm, specialty: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="City"
-                  value={beautForm.city}
-                  onChange={(e) => setBeautForm({ ...beautForm, city: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Priya Sharma"
+                    value={beautForm.name}
+                    onChange={(e) => setBeautForm({ ...beautForm, name: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Phone Number *</label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="10-digit mobile number"
+                    value={beautForm.phone}
+                    onChange={(e) => setBeautForm({ ...beautForm, phone: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Specialty *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Bridal & Facial"
+                    value={beautForm.specialty}
+                    onChange={(e) => setBeautForm({ ...beautForm, specialty: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">City / Hub *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Mayur Vihar Phase 1, Delhi"
+                    value={beautForm.city}
+                    onChange={(e) => setBeautForm({ ...beautForm, city: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
                 <button
                   type="submit"
                   className="w-full bg-[#7A132B] text-white font-bold py-2.5 rounded-full text-sm cursor-pointer"
@@ -1514,51 +1553,202 @@ export default function App() {
 
           {/* COUPONS TAB */}
           {tab === 'coupons' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
               <form
                 onSubmit={handleAddCoupon}
                 className="bg-white rounded-3xl border border-stone-200 p-6 space-y-3 h-fit"
               >
-                <h3 className="font-bold text-[#121014]">Create Promo Coupon</h3>
-                <input
-                  type="text"
-                  required
-                  placeholder="Code (e.g. FESTIVE25)"
-                  value={couponForm.code}
-                  onChange={(e) =>
-                    setCouponForm({ ...couponForm, code: e.target.value.toUpperCase() })
-                  }
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm uppercase"
-                />
-                <select
-                  value={couponForm.discount_type}
-                  onChange={(e) => setCouponForm({ ...couponForm, discount_type: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm bg-white"
-                >
-                  <option value="percent">Percentage (%)</option>
-                  <option value="flat">Flat Amount (₹)</option>
-                </select>
-                <input
-                  type="number"
-                  required
-                  placeholder="Discount Value"
-                  value={couponForm.discount_value}
-                  onChange={(e) => setCouponForm({ ...couponForm, discount_value: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
-                <input
-                  type="number"
-                  required
-                  placeholder="Min Order (₹)"
-                  value={couponForm.min_order}
-                  onChange={(e) => setCouponForm({ ...couponForm, min_order: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-[#121014]">
+                    {editingCouponId ? 'Edit Promo Coupon' : 'Create Promo Coupon'}
+                  </h3>
+                  {editingCouponId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCouponId(null);
+                        setCouponForm({
+                          code: '',
+                          discount_type: 'percent',
+                          discount_value: 20,
+                          min_order: 500,
+                          max_discount: 500
+                        });
+                      }}
+                      className="text-xs font-bold text-gray-500 hover:text-[#7A132B] cursor-pointer"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Coupon Code *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Code (e.g. FESTIVE25)"
+                    value={couponForm.code}
+                    onChange={(e) =>
+                      setCouponForm({ ...couponForm, code: e.target.value.toUpperCase() })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm uppercase"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Discount Type</label>
+                  <select
+                    value={couponForm.discount_type}
+                    onChange={(e) =>
+                      setCouponForm({ ...couponForm, discount_type: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm bg-white"
+                  >
+                    <option value="percent">Percentage (%)</option>
+                    <option value="flat">Flat Amount (₹)</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600">
+                      Discount Value *
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      placeholder="e.g. 20"
+                      value={couponForm.discount_value}
+                      onChange={(e) =>
+                        setCouponForm({ ...couponForm, discount_value: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600">
+                      Max Discount (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="e.g. 500"
+                      value={couponForm.max_discount}
+                      onChange={(e) =>
+                        setCouponForm({ ...couponForm, max_discount: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Minimum Order (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    placeholder="e.g. 500"
+                    value={couponForm.min_order}
+                    onChange={(e) => setCouponForm({ ...couponForm, min_order: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Visibility</label>
+                  <select
+                    value={couponForm.is_public ? 'public' : 'private'}
+                    onChange={(e) =>
+                      setCouponForm({ ...couponForm, is_public: e.target.value === 'public' })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm bg-white"
+                  >
+                    <option value="public">Public (Visible on Checkout)</option>
+                    <option value="private">Private (Secret / VIP Code Only)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">
+                    Specific Customer Mobile (Optional)
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="10-digit mobile (leave blank for all)"
+                    value={couponForm.allowed_phone}
+                    onChange={(e) =>
+                      setCouponForm({ ...couponForm, allowed_phone: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600">Uses / User</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0 = Unlimited, 1 = 1-Time"
+                      value={couponForm.max_uses_per_user}
+                      onChange={(e) =>
+                        setCouponForm({ ...couponForm, max_uses_per_user: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600">Total Uses Cap</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0 = Unlimited"
+                      value={couponForm.max_total_uses}
+                      onChange={(e) =>
+                        setCouponForm({ ...couponForm, max_total_uses: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">
+                    Expiry Date (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={couponForm.expires_at}
+                    onChange={(e) => setCouponForm({ ...couponForm, expires_at: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">
+                    Offer Note (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Short Offer Note (optional)"
+                    value={couponForm.description}
+                    onChange={(e) => setCouponForm({ ...couponForm, description: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+
                 <button
                   type="submit"
-                  className="w-full bg-[#7A132B] text-white font-bold py-2.5 rounded-full text-sm cursor-pointer"
+                  disabled={busyAction === 'coupon-save'}
+                  className="w-full bg-[#7A132B] hover:bg-[#121014] disabled:opacity-60 text-white font-bold py-2.5 rounded-full text-sm cursor-pointer transition flex items-center justify-center gap-2"
                 >
-                  Create Coupon
+                  {busyAction === 'coupon-save' && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {busyAction === 'coupon-save'
+                    ? editingCouponId
+                      ? 'Updating...'
+                      : 'Creating...'
+                    : editingCouponId
+                      ? 'Update Coupon'
+                      : 'Create Coupon'}
                 </button>
               </form>
 
@@ -1566,31 +1756,155 @@ export default function App() {
                 {coupons.map((cp) => (
                   <div
                     key={cp.id}
-                    className="bg-white rounded-2xl border border-stone-200 p-4 flex items-center justify-between"
+                    className={`bg-white rounded-2xl border p-4 space-y-3 ${
+                      cp.is_active ? 'border-stone-200' : 'border-gray-200 opacity-65'
+                    }`}
                   >
-                    <div>
-                      <span className="font-extrabold text-[#7A132B] text-base">{cp.code}</span>
-                      <p className="text-xs text-gray-600 mt-1">
-                        {cp.discount_type === 'percent'
-                          ? `${cp.discount_value}% OFF`
-                          : `₹${cp.discount_value} FLAT OFF`}{' '}
-                        • Min ₹{cp.min_order}
-                      </p>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-extrabold text-[#7A132B] text-base">{cp.code}</span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              cp.is_public === 0
+                                ? 'bg-purple-50 text-purple-700'
+                                : 'bg-blue-50 text-blue-700'
+                            }`}
+                          >
+                            {cp.is_public === 0 ? 'Private' : 'Public'}
+                          </span>
+                          {Number(cp.max_uses_per_user || 0) === 1 && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">
+                              1-Time / User
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-gray-600 mt-0.5">
+                          {cp.discount_type === 'percent'
+                            ? `${cp.discount_value}% OFF (Max ₹${cp.max_discount || 1000})`
+                            : `₹${cp.discount_value} FLAT OFF`}{' '}
+                          • Min ₹{cp.min_order}
+                        </p>
+                        {(cp.allowed_phone || cp.expires_at || Number(cp.max_total_uses || 0) > 0) && (
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            {cp.allowed_phone ? `Only: ${cp.allowed_phone} • ` : ''}
+                            {Number(cp.max_total_uses || 0) > 0
+                              ? `Cap: ${cp.max_total_uses} • `
+                              : ''}
+                            {cp.expires_at ? `Exp: ${cp.expires_at}` : ''}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        disabled={busyAction === `coupon-toggle-${cp.id}`}
+                        onClick={async () => {
+                          setBusyAction(`coupon-toggle-${cp.id}`);
+                          try {
+                            await apiFetch(`/admin/coupons/${cp.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ is_active: !cp.is_active })
+                            });
+                            await loadAdminData();
+                          } finally {
+                            setBusyAction('');
+                          }
+                        }}
+                        className={`text-xs font-bold px-3 py-1 rounded-full cursor-pointer ${
+                          cp.is_active
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-gray-100 text-gray-500'
+                        }`}
+                      >
+                        {busyAction === `coupon-toggle-${cp.id}`
+                          ? 'Updating...'
+                          : cp.is_active
+                            ? 'Active'
+                            : 'Disabled'}
+                      </button>
                     </div>
-                    <button
-                      onClick={async () => {
-                        await apiFetch(`/admin/coupons/${cp.id}`, {
-                          method: 'PATCH',
-                          body: JSON.stringify({ is_active: !cp.is_active })
-                        });
-                        loadAdminData();
-                      }}
-                      className={`text-xs font-bold px-3 py-1 rounded-full cursor-pointer ${
-                        cp.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'
-                      }`}
-                    >
-                      {cp.is_active ? 'Active' : 'Disabled'}
-                    </button>
+
+                    {/* Usage Analytics */}
+                    <div className="bg-stone-50 rounded-xl px-3 py-2 grid grid-cols-3 gap-2 text-center border border-stone-100">
+                      <div>
+                        <p className="text-[10px] font-semibold text-gray-400 uppercase">Used</p>
+                        <p className="text-xs font-extrabold text-[#121014]">
+                          {Number(cp.usage_count || 0)}x
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold text-gray-400 uppercase">
+                          Discount
+                        </p>
+                        <p className="text-xs font-extrabold text-[#7A132B]">
+                          ₹{Number(cp.total_discount_given || 0).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold text-gray-400 uppercase">Orders</p>
+                        <p className="text-xs font-extrabold text-emerald-700">
+                          ₹{Number(cp.total_order_value || 0).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-1 border-t border-stone-100">
+                      <button
+                        onClick={() => {
+                          setEditingCouponId(cp.id);
+                          setCouponForm({
+                            code: cp.code,
+                            discount_type: cp.discount_type || 'percent',
+                            discount_value: cp.discount_value,
+                            min_order: cp.min_order || 0,
+                            max_discount: cp.max_discount || 1000,
+                            is_public: cp.is_public !== 0,
+                            allowed_phone: cp.allowed_phone || '',
+                            max_uses_per_user: cp.max_uses_per_user || 0,
+                            max_total_uses: cp.max_total_uses || 0,
+                            expires_at: cp.expires_at || '',
+                            description: cp.description || ''
+                          });
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3 h-3" /> Edit
+                      </button>
+                      <button
+                        onClick={async () => {
+                          setBusyAction(`coupon-usage-${cp.id}`);
+                          try {
+                            const res = await apiFetch(`/admin/coupons/${cp.id}/usage`);
+                            setCouponUsageModal(res);
+                          } catch (err) {
+                            showToast(err.message, 'error');
+                          } finally {
+                            setBusyAction('');
+                          }
+                        }}
+                        className="text-xs font-semibold text-[#7A132B] hover:underline cursor-pointer"
+                      >
+                        {busyAction === `coupon-usage-${cp.id}` ? 'Loading...' : 'Usage Log'}
+                      </button>
+                      <button
+                        disabled={busyAction === `coupon-del-${cp.id}`}
+                        onClick={async () => {
+                          if (!confirm(`Delete coupon ${cp.code} permanently?`)) return;
+                          setBusyAction(`coupon-del-${cp.id}`);
+                          try {
+                            await apiFetch(`/admin/coupons/${cp.id}`, { method: 'DELETE' });
+                            showToast('Coupon deleted');
+                            await loadAdminData();
+                          } finally {
+                            setBusyAction('');
+                          }
+                        }}
+                        className="text-xs font-semibold text-red-600 hover:underline flex items-center gap-1 ml-auto disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        {busyAction === `coupon-del-${cp.id}` ? 'Deleting...' : 'Delete'}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1698,12 +2012,22 @@ export default function App() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  setBusyAction('vacancy-add');
+                  setBusyAction('vacancy-save');
                   try {
-                    await apiFetch('/admin/careers/vacancies', {
-                      method: 'POST',
-                      body: JSON.stringify(vacancyForm)
-                    });
+                    if (editingVacancyId) {
+                      await apiFetch(`/admin/careers/vacancies/${editingVacancyId}`, {
+                        method: 'PUT',
+                        body: JSON.stringify(vacancyForm)
+                      });
+                      showToast('Job vacancy updated');
+                    } else {
+                      await apiFetch('/admin/careers/vacancies', {
+                        method: 'POST',
+                        body: JSON.stringify(vacancyForm)
+                      });
+                      showToast('Job vacancy published');
+                    }
+                    setEditingVacancyId(null);
                     setVacancyForm({
                       title: '',
                       department: 'Salon & Beauty',
@@ -1713,7 +2037,6 @@ export default function App() {
                       salary_range: '',
                       description: ''
                     });
-                    showToast('Job vacancy published');
                     loadAdminData();
                   } catch (err) {
                     showToast(err.message, 'error');
@@ -1723,74 +2046,129 @@ export default function App() {
                 }}
                 className="bg-white rounded-3xl border border-stone-200 p-6 space-y-3"
               >
-                <h3 className="font-bold text-[#121014]">Post New Job Vacancy</h3>
-                <input
-                  type="text"
-                  required
-                  placeholder="Job Title (e.g. Senior Hair Stylist)"
-                  value={vacancyForm.title}
-                  onChange={(e) => setVacancyForm({ ...vacancyForm, title: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
-                <input
-                  type="text"
-                  placeholder="Department (e.g. Salon, Academy, Makeup)"
-                  value={vacancyForm.department}
-                  onChange={(e) => setVacancyForm({ ...vacancyForm, department: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
-                <input
-                  type="text"
-                  placeholder="Location"
-                  value={vacancyForm.location}
-                  onChange={(e) => setVacancyForm({ ...vacancyForm, location: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <select
-                    value={vacancyForm.job_type}
-                    onChange={(e) => setVacancyForm({ ...vacancyForm, job_type: e.target.value })}
-                    className="px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
-                  >
-                    <option value="Full-Time">Full-Time</option>
-                    <option value="Part-Time">Part-Time</option>
-                    <option value="Freelance">Freelance</option>
-                  </select>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-[#121014]">
+                    {editingVacancyId ? 'Edit Job Vacancy' : 'Post New Job Vacancy'}
+                  </h3>
+                  {editingVacancyId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingVacancyId(null);
+                        setVacancyForm({
+                          title: '',
+                          department: 'Salon & Beauty',
+                          location: 'Mayur Vihar Phase 1, New Delhi',
+                          job_type: 'Full-Time',
+                          experience: '1-3 Years',
+                          salary_range: '',
+                          description: ''
+                        });
+                      }}
+                      className="text-xs font-bold text-gray-500 hover:text-[#7A132B] cursor-pointer"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Job Title *</label>
                   <input
                     type="text"
-                    placeholder="Experience (1-3 Yrs)"
-                    value={vacancyForm.experience}
-                    onChange={(e) =>
-                      setVacancyForm({ ...vacancyForm, experience: e.target.value })
-                    }
-                    className="px-3 py-2 rounded-xl border border-gray-200 text-sm"
+                    required
+                    placeholder="e.g. Senior Hair Stylist"
+                    value={vacancyForm.title}
+                    onChange={(e) => setVacancyForm({ ...vacancyForm, title: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
                   />
                 </div>
-                <input
-                  type="text"
-                  placeholder="Salary Range (e.g. ₹20,000 - ₹35,000/mo)"
-                  value={vacancyForm.salary_range}
-                  onChange={(e) =>
-                    setVacancyForm({ ...vacancyForm, salary_range: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
-                <textarea
-                  rows={3}
-                  placeholder="Role responsibilities & requirements..."
-                  value={vacancyForm.description}
-                  onChange={(e) =>
-                    setVacancyForm({ ...vacancyForm, description: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                />
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Department</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Salon & Beauty, Academy, Makeup"
+                    value={vacancyForm.department}
+                    onChange={(e) => setVacancyForm({ ...vacancyForm, department: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">Work Location</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Mayur Vihar Phase 1, New Delhi"
+                    value={vacancyForm.location}
+                    onChange={(e) => setVacancyForm({ ...vacancyForm, location: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600">Job Type</label>
+                    <select
+                      value={vacancyForm.job_type}
+                      onChange={(e) => setVacancyForm({ ...vacancyForm, job_type: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
+                    >
+                      <option value="Full-Time">Full-Time</option>
+                      <option value="Part-Time">Part-Time</option>
+                      <option value="Freelance">Freelance</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-gray-600">Experience</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 1-3 Years"
+                      value={vacancyForm.experience}
+                      onChange={(e) =>
+                        setVacancyForm({ ...vacancyForm, experience: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">
+                    Salary Range (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. ₹20,000 - ₹35,000/mo"
+                    value={vacancyForm.salary_range}
+                    onChange={(e) =>
+                      setVacancyForm({ ...vacancyForm, salary_range: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-gray-600">
+                    Role Description &amp; Requirements
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Role responsibilities & requirements..."
+                    value={vacancyForm.description}
+                    onChange={(e) =>
+                      setVacancyForm({ ...vacancyForm, description: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
+                  />
+                </div>
                 <button
                   type="submit"
-                  disabled={busyAction === 'vacancy-add'}
+                  disabled={busyAction === 'vacancy-save'}
                   className="w-full bg-[#7A132B] hover:bg-[#121014] disabled:opacity-60 text-white font-bold py-2.5 rounded-full text-sm cursor-pointer transition flex items-center justify-center gap-2"
                 >
-                  {busyAction === 'vacancy-add' && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {busyAction === 'vacancy-add' ? 'Publishing...' : 'Publish Vacancy'}
+                  {busyAction === 'vacancy-save' && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {busyAction === 'vacancy-save'
+                    ? editingVacancyId
+                      ? 'Updating...'
+                      : 'Publishing...'
+                    : editingVacancyId
+                      ? 'Update Vacancy'
+                      : 'Publish Vacancy'}
                 </button>
               </form>
 
@@ -1823,6 +2201,24 @@ export default function App() {
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => {
+                                setEditingVacancyId(v.id);
+                                setVacancyForm({
+                                  title: v.title || '',
+                                  department: v.department || 'Salon & Beauty',
+                                  location: v.location || 'Mayur Vihar Phase 1, New Delhi',
+                                  job_type: v.job_type || 'Full-Time',
+                                  experience: v.experience || '',
+                                  salary_range: v.salary_range || '',
+                                  description: v.description || ''
+                                });
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3" /> Edit
+                            </button>
                             <button
                               onClick={async () => {
                                 await apiFetch(`/admin/careers/vacancies/${v.id}`, {
@@ -1909,14 +2305,39 @@ export default function App() {
                           )}
 
                           {app.resume_url && (
-                            <a
-                              href={app.resume_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7A132B] hover:underline pt-1"
+                            <button
+                              type="button"
+                              disabled={busyAction === `resume-${app.id}`}
+                              onClick={async () => {
+                                setBusyAction(`resume-${app.id}`);
+                                try {
+                                  const apiBase =
+                                    import.meta.env.VITE_API_URL ||
+                                    'https://beautynhairacademynsalon-backend.onrender.com/api';
+                                  const token = localStorage.getItem('bnh_admin_token');
+                                  const resp = await fetch(
+                                    `${apiBase}/admin/careers/applications/${app.id}/resume`,
+                                    {
+                                      headers: token ? { Authorization: `Bearer ${token}` } : {}
+                                    }
+                                  );
+                                  if (!resp.ok) throw new Error('Unable to open resume');
+                                  const blob = await resp.blob();
+                                  const blobUrl = URL.createObjectURL(blob);
+                                  window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                                } catch (err) {
+                                  showToast(err.message, 'error');
+                                } finally {
+                                  setBusyAction('');
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7A132B] hover:underline pt-1 disabled:opacity-50 cursor-pointer"
                             >
-                              <FileText className="w-3.5 h-3.5" /> View / Download Resume
-                            </a>
+                              <FileText className="w-3.5 h-3.5" />
+                              {busyAction === `resume-${app.id}`
+                                ? 'Opening Resume...'
+                                : 'View / Download Resume'}
+                            </button>
                           )}
                         </div>
                       ))}
@@ -1928,6 +2349,80 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* COUPON USAGE MODAL */}
+      {couponUsageModal && (
+        <div
+          onClick={() => setCouponUsageModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-2xl w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#7A132B]">
+                  Coupon Usage History
+                </p>
+                <h3 className="text-lg font-bold text-[#121014]">
+                  {couponUsageModal.coupon?.code} ({couponUsageModal.bookings?.length || 0} Uses)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCouponUsageModal(null)}
+                className="p-1.5 rounded-full hover:bg-stone-100 text-gray-500 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {!couponUsageModal.bookings?.length ? (
+              <p className="text-xs text-gray-500 py-8 text-center">
+                No customer has used this coupon yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-stone-200 text-gray-500">
+                      <th className="pb-2.5 font-semibold">Booking</th>
+                      <th className="pb-2.5 font-semibold">Customer</th>
+                      <th className="pb-2.5 font-semibold">Discount</th>
+                      <th className="pb-2.5 font-semibold">Order Total</th>
+                      <th className="pb-2.5 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {couponUsageModal.bookings.map((b) => (
+                      <tr key={b.id}>
+                        <td className="py-2.5 font-bold text-[#7A132B]">
+                          {b.booking_code}
+                          <span className="block text-[10px] font-normal text-gray-400">
+                            {b.booking_date}
+                          </span>
+                        </td>
+                        <td className="py-2.5">
+                          <p className="font-semibold text-[#121014]">{b.customer_name}</p>
+                          <p className="text-gray-500">{b.customer_phone}</p>
+                        </td>
+                        <td className="py-2.5 font-bold text-emerald-700">-₹{b.discount}</td>
+                        <td className="py-2.5 font-bold">₹{b.total}</td>
+                        <td className="py-2.5">
+                          <span className="px-2 py-0.5 rounded-full bg-stone-100 font-semibold">
+                            {b.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* CHANGE PASSWORD MODAL */}
       {pwModal && (
