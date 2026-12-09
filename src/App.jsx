@@ -550,7 +550,7 @@ export default function App() {
               B&amp;H Admin Portal
             </h1>
             <p className="text-xs text-gray-500">
-              Dedicated Management Console for B&amp;H Beauty &amp; Hair Academy
+              Dedicated Management Console for B&amp;H Beauty &amp; Hair Salon
             </p>
           </div>
 
