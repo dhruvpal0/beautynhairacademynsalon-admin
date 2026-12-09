@@ -24,7 +24,8 @@ import {
   Loader2,
   Package,
   Briefcase,
-  FileText
+  FileText,
+  Star
 } from 'lucide-react';
 import { apiFetch, uploadMedia } from './api/client';
 import ServiceEditorPage from './components/ServiceEditorPage';
@@ -46,6 +47,7 @@ function parseAdminRoute(pathname) {
   if (clean === '/beauticians') return { tab: 'beauticians', serviceMode: null, editId: null };
   if (clean === '/coupons') return { tab: 'coupons', serviceMode: null, editId: null };
   if (clean === '/careers') return { tab: 'careers', serviceMode: null, editId: null };
+  if (clean === '/reviews') return { tab: 'reviews', serviceMode: null, editId: null };
   if (clean === '/inquiries') return { tab: 'inquiries', serviceMode: null, editId: null };
   return { tab: 'overview', serviceMode: null, editId: null };
 }
@@ -92,6 +94,16 @@ export default function App() {
   const [editingCouponId, setEditingCouponId] = useState(null);
   const [couponUsageModal, setCouponUsageModal] = useState(null);
   const [inquiries, setInquiries] = useState({ partners: [], contacts: [] });
+  const [reviews, setReviews] = useState([]);
+  const [reviewSearch, setReviewSearch] = useState('');
+  const [editingReviewId, setEditingReviewId] = useState(null);
+  const [reviewForm, setReviewForm] = useState({
+    service_id: '',
+    author_name: '',
+    rating: 5,
+    comment: '',
+    is_featured: true
+  });
   const [careersData, setCareersData] = useState({ vacancies: [], applications: [] });
   const [editingVacancyId, setEditingVacancyId] = useState(null);
   const [vacancyForm, setVacancyForm] = useState({
@@ -168,7 +180,7 @@ export default function App() {
     if (!isAdmin) return;
     setLoadingData(true);
     try {
-      const [sRes, vRes, bRes, svRes, cRes, btRes, cpRes, inqRes, carRes] = await Promise.all([
+      const [sRes, vRes, bRes, svRes, cRes, btRes, cpRes, inqRes, carRes, revRes] = await Promise.all([
         apiFetch('/admin/stats'),
         apiFetch('/admin/visitors').catch(() => null),
         apiFetch(`/admin/bookings?status=${statusFilter}`),
@@ -177,7 +189,8 @@ export default function App() {
         apiFetch('/admin/beauticians'),
         apiFetch('/admin/coupons'),
         apiFetch('/admin/inquiries'),
-        apiFetch('/admin/careers').catch(() => ({ vacancies: [], applications: [] }))
+        apiFetch('/admin/careers').catch(() => ({ vacancies: [], applications: [] })),
+        apiFetch('/admin/reviews').catch(() => ({ reviews: [] }))
       ]);
       setStats(sRes.stats);
       setVisitorStats(vRes);
@@ -188,6 +201,7 @@ export default function App() {
       setCoupons(cpRes.coupons || []);
       setInquiries(inqRes || { partners: [], contacts: [] });
       setCareersData(carRes || { vacancies: [], applications: [] });
+      setReviews(revRes?.reviews || []);
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -517,6 +531,7 @@ export default function App() {
     { id: 'packages', label: 'Packages & Combos', icon: Package },
     { id: 'beauticians', label: 'Beauticians', icon: Users },
     { id: 'coupons', label: 'Promo Coupons', icon: Tag },
+    { id: 'reviews', label: 'Reviews', icon: Star },
     { id: 'careers', label: 'Careers & Jobs', icon: Briefcase },
     { id: 'inquiries', label: 'Inquiries & Partners', icon: MessageSquare }
   ];
@@ -2341,6 +2356,268 @@ export default function App() {
                           )}
                         </div>
                       ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= REVIEWS TAB ================= */}
+          {tab === 'reviews' && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-[#121014]">Customer Reviews Management</h2>
+                  <p className="text-xs text-gray-500">
+                    Post new verified reviews, edit old reviews, or feature positive reviews on the Home page.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={reviewSearch}
+                    onChange={(e) => setReviewSearch(e.target.value)}
+                    placeholder="Search reviews or service..."
+                    className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#7A132B]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Post / Edit Review Form */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setBusyAction('review-save');
+                    try {
+                      if (editingReviewId) {
+                        await apiFetch(`/admin/reviews/${editingReviewId}`, {
+                          method: 'PUT',
+                          body: JSON.stringify(reviewForm)
+                        });
+                        showToast('Review updated successfully');
+                      } else {
+                        await apiFetch('/admin/reviews', {
+                          method: 'POST',
+                          body: JSON.stringify(reviewForm)
+                        });
+                        showToast('Review posted successfully');
+                      }
+                      setEditingReviewId(null);
+                      setReviewForm({
+                        service_id: '',
+                        author_name: '',
+                        rating: 5,
+                        comment: '',
+                        is_featured: true
+                      });
+                      loadAdminData();
+                    } catch (err) {
+                      showToast(err.message, 'error');
+                    } finally {
+                      setBusyAction('');
+                    }
+                  }}
+                  className="lg:col-span-4 bg-white rounded-3xl border border-rose-100 p-5 space-y-4 shadow-2xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-base text-[#121014]">
+                      {editingReviewId ? 'Edit Review' : 'Post New Review'}
+                    </h3>
+                    {editingReviewId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingReviewId(null);
+                          setReviewForm({
+                            service_id: '',
+                            author_name: '',
+                            rating: 5,
+                            comment: '',
+                            is_featured: true
+                          });
+                        }}
+                        className="text-xs font-bold text-gray-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-gray-600 block mb-1">
+                      Select Service *
+                    </label>
+                    <select
+                      required
+                      value={reviewForm.service_id}
+                      onChange={(e) => setReviewForm({ ...reviewForm, service_id: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white text-xs focus:outline-none focus:border-[#7A132B]"
+                    >
+                      <option value="">Choose a service...</option>
+                      {services.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-gray-600 block mb-1">
+                      Customer Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={reviewForm.author_name}
+                      onChange={(e) => setReviewForm({ ...reviewForm, author_name: e.target.value })}
+                      placeholder="e.g. Priya Verma"
+                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#7A132B]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-gray-600 block mb-1">
+                      Star Rating *
+                    </label>
+                    <select
+                      value={reviewForm.rating}
+                      onChange={(e) =>
+                        setReviewForm({ ...reviewForm, rating: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white text-xs font-bold text-amber-600 focus:outline-none"
+                    >
+                      {[5, 4, 3, 2, 1].map((n) => (
+                        <option key={n} value={n}>
+                          {n} ★
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-gray-600 block mb-1">
+                      Review Comment *
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={reviewForm.comment}
+                      onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                      placeholder="Write the client review..."
+                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#7A132B]"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(reviewForm.is_featured)}
+                      onChange={(e) =>
+                        setReviewForm({ ...reviewForm, is_featured: e.target.checked })
+                      }
+                    />
+                    Feature on Home Page (Positive Reviews)
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={busyAction === 'review-save'}
+                    className="w-full bg-[#7A132B] hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold py-3 rounded-xl cursor-pointer transition"
+                  >
+                    {busyAction === 'review-save'
+                      ? 'Saving...'
+                      : editingReviewId
+                      ? 'Update Review'
+                      : 'Post Review'}
+                  </button>
+                </form>
+
+                {/* Existing Reviews List */}
+                <div className="lg:col-span-8 space-y-3">
+                  {reviews
+                    .filter((r) => {
+                      const q = reviewSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        (r.author_name || '').toLowerCase().includes(q) ||
+                        (r.service_name || '').toLowerCase().includes(q) ||
+                        (r.comment || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="bg-white rounded-2xl border border-rose-100 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                      >
+                        <div className="space-y-1.5 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sm text-[#121014]">
+                              {rev.author_name}
+                            </span>
+                            <span className="text-amber-500 text-xs font-bold">
+                              {'★'.repeat(Math.max(1, Math.min(5, Number(rev.rating || 5))))}
+                            </span>
+                            {rev.service_name && (
+                              <span className="text-[11px] font-semibold bg-rose-50 text-[#7A132B] px-2.5 py-0.5 rounded-full">
+                                {rev.service_name}
+                              </span>
+                            )}
+                            {Boolean(rev.is_featured) && (
+                              <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">
+                                Featured on Home
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-gray-600 leading-relaxed">{rev.comment}</p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingReviewId(rev.id);
+                              setReviewForm({
+                                service_id: String(rev.service_id || ''),
+                                author_name: rev.author_name || '',
+                                rating: Number(rev.rating || 5),
+                                comment: rev.comment || '',
+                                is_featured: Boolean(rev.is_featured)
+                              });
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-[#7A132B] bg-rose-50 hover:bg-rose-100 px-3 py-1.5 rounded-lg cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction === `rev-del-${rev.id}`}
+                            onClick={async () => {
+                              setBusyAction(`rev-del-${rev.id}`);
+                              try {
+                                await apiFetch(`/admin/reviews/${rev.id}`, { method: 'DELETE' });
+                                showToast('Review deleted');
+                                loadAdminData();
+                              } catch (err) {
+                                showToast(err.message, 'error');
+                              } finally {
+                                setBusyAction('');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  {reviews.length === 0 && (
+                    <div className="bg-white rounded-2xl border border-rose-100 p-8 text-center text-xs text-gray-400">
+                      No reviews posted yet. Use the form to post the first verified review!
                     </div>
                   )}
                 </div>
