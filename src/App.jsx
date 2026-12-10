@@ -25,17 +25,21 @@ import {
   Package,
   Briefcase,
   FileText,
-  Star
+  Star,
+  Layers
 } from 'lucide-react';
 import { apiFetch, uploadMedia } from './api/client';
 import ServiceEditorPage from './components/ServiceEditorPage';
 import PackageEditorPage from './components/PackageEditorPage';
+import CategoriesManager from './components/CategoriesManager';
+import BeauticiansManager from './components/BeauticiansManager';
 
 const BOOKING_STATUSES = ['Pending', 'Confirmed', 'Assigned', 'Completed', 'Cancelled'];
 
 function parseAdminRoute(pathname) {
   const clean = (pathname || '/').replace(/\/+$/, '') || '/';
   if (clean === '/bookings') return { tab: 'bookings', serviceMode: null, editId: null };
+  if (clean === '/categories') return { tab: 'categories', serviceMode: null, editId: null };
   if (clean === '/services/new') return { tab: 'services', serviceMode: 'new', editId: null };
   const editMatch = clean.match(/^\/services\/(\d+)\/edit$/);
   if (editMatch) return { tab: 'services', serviceMode: 'edit', editId: Number(editMatch[1]) };
@@ -185,7 +189,7 @@ export default function App() {
         apiFetch('/admin/visitors').catch(() => null),
         apiFetch(`/admin/bookings?status=${statusFilter}`),
         apiFetch('/admin/services'),
-        apiFetch('/categories'),
+        apiFetch('/admin/categories'),
         apiFetch('/admin/beauticians'),
         apiFetch('/admin/coupons'),
         apiFetch('/admin/inquiries'),
@@ -203,7 +207,12 @@ export default function App() {
       setCareersData(carRes || { vacancies: [], applications: [] });
       setReviews(revRes?.reviews || []);
     } catch (err) {
-      showToast(err.message, 'error');
+      if (/401|unauthorized|expired|invalid token|authentication required/i.test(err.message || '')) {
+        handleLogout();
+        showToast('Session expired. Please sign in again.', 'error');
+      } else {
+        showToast(err.message, 'error');
+      }
     } finally {
       setLoadingData(false);
     }
@@ -258,7 +267,12 @@ export default function App() {
       setPwForm({ currentPassword: '', newPassword: '' });
       showToast('Admin password updated successfully');
     } catch (err) {
-      showToast(err.message, 'error');
+      if (/401|unauthorized|expired|invalid token|authentication required/i.test(err.message || '')) {
+        handleLogout();
+        showToast('Session expired. Please sign in again.', 'error');
+      } else {
+        showToast(err.message, 'error');
+      }
     } finally {
       setBusyAction('');
     }
@@ -274,7 +288,12 @@ export default function App() {
       showToast('Booking updated');
       loadAdminData();
     } catch (err) {
-      showToast(err.message, 'error');
+      if (/401|unauthorized|expired|invalid token|authentication required/i.test(err.message || '')) {
+        handleLogout();
+        showToast('Session expired. Please sign in again.', 'error');
+      } else {
+        showToast(err.message, 'error');
+      }
     } finally {
       setBusyAction('');
     }
@@ -320,6 +339,30 @@ export default function App() {
     setSvcForm({
       category_id: activeCat?.id || '',
       subcategory_id: activeSub?.id || '',
+      name: '',
+      description: '',
+      inclusions: '',
+      duration_mins: 45,
+      original_price: '',
+      price: '',
+      image: '',
+      video_url: '',
+      badge: '',
+      service_mode: 'both',
+      is_package: false
+    });
+    navigate('/services/new');
+  }
+
+  function openNewServiceIn(catId, subId = '') {
+    const targetCat = categories.find((c) => String(c.id) === String(catId)) || categories[0];
+    const targetSub =
+      (subId && targetCat?.subcategories?.find((s) => String(s.id) === String(subId))) ||
+      targetCat?.subcategories?.[0];
+
+    setSvcForm({
+      category_id: targetCat?.id || '',
+      subcategory_id: targetSub?.id || '',
       name: '',
       description: '',
       inclusions: '',
@@ -405,7 +448,12 @@ export default function App() {
           : 'Image uploaded to Cloudinary!'
       );
     } catch (err) {
-      showToast(err.message, 'error');
+      if (/401|unauthorized|expired|invalid token|authentication required/i.test(err.message || '')) {
+        handleLogout();
+        showToast('Session expired. Please sign in again.', 'error');
+      } else {
+        showToast(err.message, 'error');
+      }
     } finally {
       setUploadingField(null);
       e.target.value = '';
@@ -434,7 +482,12 @@ export default function App() {
       navigate(isPkgTab ? '/packages' : '/services');
       loadAdminData();
     } catch (err) {
-      showToast(err.message, 'error');
+      if (/401|unauthorized|expired|invalid token|authentication required/i.test(err.message || '')) {
+        handleLogout();
+        showToast('Session expired. Please sign in again.', 'error');
+      } else {
+        showToast(err.message, 'error');
+      }
     } finally {
       setSavingService(false);
     }
@@ -518,7 +571,12 @@ export default function App() {
       });
       loadAdminData();
     } catch (err) {
-      showToast(err.message, 'error');
+      if (/401|unauthorized|expired|invalid token|authentication required/i.test(err.message || '')) {
+        handleLogout();
+        showToast('Session expired. Please sign in again.', 'error');
+      } else {
+        showToast(err.message, 'error');
+      }
     } finally {
       setBusyAction('');
     }
@@ -527,6 +585,7 @@ export default function App() {
   const navItems = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'bookings', label: 'Bookings', icon: CalendarCheck },
+    { id: 'categories', label: 'Categories', icon: Layers },
     { id: 'services', label: 'Services', icon: Scissors },
     { id: 'packages', label: 'Packages & Combos', icon: Package },
     { id: 'beauticians', label: 'Beauticians', icon: Users },
@@ -1080,7 +1139,8 @@ export default function App() {
                             <option value="">Unassigned</option>
                             {beauticians.map((bt) => (
                               <option key={bt.id} value={bt.id}>
-                                {bt.name} ({bt.city})
+                                {bt.name} ({bt.categories?.length ? bt.categories.join(', ') : bt.specialty}
+                                {Number(bt.is_available) === 0 ? ' • Busy' : ''})
                               </option>
                             ))}
                           </select>
@@ -1104,6 +1164,20 @@ export default function App() {
                 </table>
               </div>
             </div>
+          )}
+
+          {/* CATEGORIES & SUBCATEGORIES TAB */}
+          {tab === 'categories' && (
+            <CategoriesManager
+              categories={categories}
+              services={services}
+              showToast={showToast}
+              onRefresh={loadAdminData}
+              onCreateServiceIn={openNewServiceIn}
+              onEditService={openEditServiceModal}
+              onDeleteService={deleteService}
+              onToggleServiceActive={toggleServiceActive}
+            />
           )}
 
           {/* SERVICES TAB */}
@@ -1306,6 +1380,10 @@ export default function App() {
                             {svc.subcategory_name
                               ? `${svc.category_name} • ${svc.subcategory_name}`
                               : svc.category_name}
+                            {(Number(svc.category_is_active ?? 1) === 0 ||
+                              Number(svc.subcategory_is_active ?? 1) === 0) && (
+                              <span className="ml-1.5 text-amber-700">(CATEGORY PAUSED)</span>
+                            )}
                           </p>
                           <h4 className="font-bold text-sm text-[#121014] truncate">{svc.name}</h4>
                           <p className="text-xs text-gray-500 mt-0.5">
@@ -1486,84 +1564,12 @@ export default function App() {
 
           {/* BEAUTICIANS TAB */}
           {tab === 'beauticians' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <form
-                onSubmit={handleAddBeautician}
-                className="bg-white rounded-3xl border border-stone-200 p-6 space-y-3 h-fit"
-              >
-                <h3 className="font-bold text-[#121014]">Add New Beautician</h3>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-gray-600">Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Priya Sharma"
-                    value={beautForm.name}
-                    onChange={(e) => setBeautForm({ ...beautForm, name: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-gray-600">Phone Number *</label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="10-digit mobile number"
-                    value={beautForm.phone}
-                    onChange={(e) => setBeautForm({ ...beautForm, phone: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-gray-600">Specialty *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Bridal & Facial"
-                    value={beautForm.specialty}
-                    onChange={(e) => setBeautForm({ ...beautForm, specialty: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-gray-600">City / Hub *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Mayur Vihar Phase 1, Delhi"
-                    value={beautForm.city}
-                    onChange={(e) => setBeautForm({ ...beautForm, city: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full bg-[#7A132B] text-white font-bold py-2.5 rounded-full text-sm cursor-pointer"
-                >
-                  Add Expert
-                </button>
-              </form>
-
-              <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 h-fit">
-                {beauticians.map((bt) => (
-                  <div
-                    key={bt.id}
-                    className="bg-white rounded-2xl border border-stone-200 p-4 flex items-center justify-between"
-                  >
-                    <div>
-                      <h4 className="font-bold text-[#121014]">{bt.name}</h4>
-                      <p className="text-xs text-[#7A132B] font-semibold">{bt.specialty}</p>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {bt.city} • {bt.phone}
-                      </p>
-                    </div>
-                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700">
-                      ★ {bt.rating}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <BeauticiansManager
+              beauticians={beauticians}
+              categories={categories}
+              showToast={showToast}
+              onRefresh={loadAdminData}
+            />
           )}
 
           {/* COUPONS TAB */}
