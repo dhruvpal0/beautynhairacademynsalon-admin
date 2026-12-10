@@ -132,6 +132,10 @@ export default function App() {
   const [busyAction, setBusyAction] = useState('');
   const [pwModal, setPwModal] = useState(false);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
+  const [pricingForm, setPricingForm] = useState({
+    hygiene_kit_fee: 69,
+    platform_tax_fee: 125
+  });
 
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [uploadingField, setUploadingField] = useState(null);
@@ -184,7 +188,7 @@ export default function App() {
     if (!isAdmin) return;
     setLoadingData(true);
     try {
-      const [sRes, vRes, bRes, svRes, cRes, btRes, cpRes, inqRes, carRes, revRes] = await Promise.all([
+      const [sRes, vRes, bRes, svRes, cRes, btRes, cpRes, inqRes, carRes, revRes, prRes] = await Promise.all([
         apiFetch('/admin/stats'),
         apiFetch('/admin/visitors').catch(() => null),
         apiFetch(`/admin/bookings?status=${statusFilter}`),
@@ -194,7 +198,8 @@ export default function App() {
         apiFetch('/admin/coupons'),
         apiFetch('/admin/inquiries'),
         apiFetch('/admin/careers').catch(() => ({ vacancies: [], applications: [] })),
-        apiFetch('/admin/reviews').catch(() => ({ reviews: [] }))
+        apiFetch('/admin/reviews').catch(() => ({ reviews: [] })),
+        apiFetch('/admin/settings/pricing').catch(() => null)
       ]);
       setStats(sRes.stats);
       setVisitorStats(vRes);
@@ -206,6 +211,12 @@ export default function App() {
       setInquiries(inqRes || { partners: [], contacts: [] });
       setCareersData(carRes || { vacancies: [], applications: [] });
       setReviews(revRes?.reviews || []);
+      if (prRes && typeof prRes.hygiene_kit_fee === 'number') {
+        setPricingForm({
+          hygiene_kit_fee: prRes.hygiene_kit_fee,
+          platform_tax_fee: Number(prRes.platform_tax_fee ?? 125)
+        });
+      }
     } catch (err) {
       if (/401|unauthorized|expired|invalid token|authentication required/i.test(err.message || '')) {
         handleLogout();
@@ -252,6 +263,37 @@ export default function App() {
       showToast(err.message, 'error');
     } finally {
       setLoggingIn(false);
+    }
+  }
+
+  async function handleSavePricingFees(e) {
+    e.preventDefault();
+    const hygiene = Number(pricingForm.hygiene_kit_fee);
+    const platform = Number(pricingForm.platform_tax_fee);
+    if (!Number.isFinite(hygiene) || hygiene < 0 || !Number.isFinite(platform) || platform < 0) {
+      showToast('Fees must be valid non-negative numbers', 'error');
+      return;
+    }
+    setBusyAction('pricing-save');
+    try {
+      const updated = await apiFetch('/admin/settings/pricing', {
+        method: 'PUT',
+        body: JSON.stringify({
+          hygiene_kit_fee: Math.round(hygiene),
+          platform_tax_fee: Math.round(platform)
+        })
+      });
+      setPricingForm({
+        hygiene_kit_fee: updated.hygiene_kit_fee,
+        platform_tax_fee: updated.platform_tax_fee
+      });
+      showToast(
+        `Checkout fees updated: Hygiene Kit ₹${updated.hygiene_kit_fee}, Platform Taxes & Fee ₹${updated.platform_tax_fee}`
+      );
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setBusyAction('');
     }
   }
 
@@ -999,6 +1041,76 @@ export default function App() {
                 );
               })()}
 
+              {/* Checkout Fees & Taxes Settings */}
+              <div className="bg-white rounded-3xl border border-stone-200 p-6 shadow-2xs">
+                <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                  <div>
+                    <h3 className="font-bold text-[#121014] flex items-center gap-2">
+                      <IndianRupee className="w-4 h-4 text-[#7A132B]" />
+                      Checkout Fees &amp; Taxes Settings
+                    </h3>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Applied automatically on top of Item Cost at checkout &amp; Razorpay payment. Set to 0 to make any fee FREE.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-bold bg-rose-50 text-[#7A132B] px-3 py-1 rounded-full">
+                    Extra per order: ₹
+                    {Math.max(0, Number(pricingForm.hygiene_kit_fee || 0)) +
+                      Math.max(0, Number(pricingForm.platform_tax_fee || 0))}
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={handleSavePricingFees}
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
+                >
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                      Single-Use Hygiene Kit (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      value={pricingForm.hygiene_kit_fee}
+                      onChange={(e) =>
+                        setPricingForm((prev) => ({ ...prev, hygiene_kit_fee: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-semibold focus:outline-none focus:border-[#7A132B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                      Platform Taxes &amp; Fee (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      value={pricingForm.platform_tax_fee}
+                      onChange={(e) =>
+                        setPricingForm((prev) => ({ ...prev, platform_tax_fee: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-semibold focus:outline-none focus:border-[#7A132B]"
+                    />
+                  </div>
+                  <div>
+                    <button
+                      type="submit"
+                      disabled={busyAction === 'pricing-save'}
+                      className="w-full bg-[#7A132B] hover:bg-rose-800 disabled:opacity-60 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition cursor-pointer inline-flex items-center justify-center gap-2"
+                    >
+                      {busyAction === 'pricing-save' && (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      )}
+                      {busyAction === 'pricing-save' ? 'Saving...' : 'Save Fee Settings'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
               <div className="bg-white rounded-3xl border border-stone-200 p-6 shadow-2xs">
                 <h3 className="font-bold text-[#121014] mb-4">Recent Bookings</h3>
                 <div className="overflow-x-auto">
@@ -1023,7 +1135,19 @@ export default function App() {
                           <td className="py-3">
                             {b.city} • {b.booking_date} ({b.time_slot})
                           </td>
-                          <td className="py-3 font-bold">₹{b.total}</td>
+                          <td className="py-3 font-bold">
+                            ₹{b.total}
+                            <span className="block text-[10px] font-normal text-gray-400">
+                              Item ₹{b.subtotal}
+                              {Number(b.hygiene_kit_fee || 0) > 0
+                                ? ` + Kit ₹${b.hygiene_kit_fee}`
+                                : ''}
+                              {Number(b.platform_tax_fee || 0) > 0
+                                ? ` + Tax ₹${b.platform_tax_fee}`
+                                : ''}
+                              {Number(b.discount || 0) > 0 ? ` - ₹${b.discount}` : ''}
+                            </span>
+                          </td>
                           <td className="py-3">
                             <span className="px-2.5 py-1 rounded-full bg-rose-50 text-[#7A132B] font-bold">
                               {b.status}
@@ -1118,9 +1242,20 @@ export default function App() {
                           <p className="font-semibold">{b.booking_date}</p>
                           <p className="text-gray-500">{b.time_slot}</p>
                         </td>
-                        <td className="py-3 font-bold">
+                        <td className="py-3 font-bold whitespace-nowrap">
                           ₹{b.total}
-                          <span className="block text-[10px] font-normal text-gray-400">
+                          <span className="block text-[10px] font-normal text-gray-500">
+                            Item ₹{b.subtotal}
+                            {Number(b.discount || 0) > 0 ? ` • Disc -₹${b.discount}` : ''}
+                          </span>
+                          {(Number(b.hygiene_kit_fee || 0) > 0 ||
+                            Number(b.platform_tax_fee || 0) > 0) && (
+                            <span className="block text-[10px] font-normal text-gray-400">
+                              Kit ₹{Number(b.hygiene_kit_fee || 0)} • Tax/Fee ₹
+                              {Number(b.platform_tax_fee || 0)}
+                            </span>
+                          )}
+                          <span className="block text-[10px] font-semibold text-[#7A132B]">
                             {b.payment_method}
                           </span>
                         </td>
