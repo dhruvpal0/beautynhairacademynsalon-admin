@@ -4,15 +4,14 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Image as ImageIcon,
   Loader2,
   Package,
   Save,
   Search,
-  Sparkles,
-  Upload,
-  Video
+  Sparkles
 } from 'lucide-react';
+import ServiceMediaEditor from './ServiceMediaEditor';
+import ServiceRichDetailsEditor, { EMPTY_RICH_DETAILS } from './ServiceRichDetailsEditor';
 
 export default function PackageEditorPage({
   mode,
@@ -22,7 +21,8 @@ export default function PackageEditorPage({
   allServices,
   uploadingField,
   saving,
-  onFileUpload,
+  onUploadSingle,
+  onGenerateFaqs,
   onSubmit,
   onCancel
 }) {
@@ -398,79 +398,23 @@ export default function PackageEditorPage({
             </div>
           </section>
 
-          {/* Step 3: Media */}
-          <section className="bg-white rounded-3xl border border-stone-200 p-6 space-y-4 shadow-2xs">
-            <h3 className="text-base font-bold text-[#121014] border-b border-stone-100 pb-3">
-              3. Package Cover Image &amp; Video (Cloudinary)
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#121014] flex items-center gap-1.5">
-                    <ImageIcon className="w-4 h-4 text-[#7A132B]" /> Cover Image
-                  </span>
-                  <label className="inline-flex items-center gap-1.5 bg-[#121014] hover:bg-[#7A132B] text-white text-[11px] font-bold px-3 py-1.5 rounded-full cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    {uploadingField === 'image' ? 'Uploading...' : 'Upload'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      disabled={Boolean(uploadingField)}
-                      onChange={(e) => onFileUpload(e, 'image')}
-                    />
-                  </label>
-                </div>
-                <input
-                  type="url"
-                  placeholder="Or paste Image URL"
-                  value={pkgForm.image}
-                  onChange={(e) => setPkgForm({ ...pkgForm, image: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs"
-                />
-                {pkgForm.image && (
-                  <img
-                    src={pkgForm.image}
-                    alt="Preview"
-                    className="h-36 w-full object-cover rounded-xl border border-stone-200"
-                  />
-                )}
-              </div>
+          {/* Step 3: Media Gallery & Detailed Package Sections */}
+          <ServiceMediaEditor
+            form={pkgForm}
+            setForm={setPkgForm}
+            uploadingField={uploadingField}
+            onUploadSingle={onUploadSingle}
+            sectionNumber="3"
+          />
 
-              <div className="space-y-2 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#121014] flex items-center gap-1.5">
-                    <Video className="w-4 h-4 text-[#7A132B]" /> Video (Optional)
-                  </span>
-                  <label className="inline-flex items-center gap-1.5 bg-[#7A132B] hover:bg-[#121014] text-white text-[11px] font-bold px-3 py-1.5 rounded-full cursor-pointer">
-                    <Video className="w-3.5 h-3.5" />
-                    {uploadingField === 'video_url' ? 'Uploading...' : 'Upload'}
-                    <input
-                      type="file"
-                      accept="video/*"
-                      className="hidden"
-                      disabled={Boolean(uploadingField)}
-                      onChange={(e) => onFileUpload(e, 'video_url')}
-                    />
-                  </label>
-                </div>
-                <input
-                  type="url"
-                  placeholder="Or paste Video URL"
-                  value={pkgForm.video_url}
-                  onChange={(e) => setPkgForm({ ...pkgForm, video_url: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs"
-                />
-                {pkgForm.video_url && (
-                  <video
-                    src={pkgForm.video_url}
-                    controls
-                    className="h-36 w-full rounded-xl bg-black object-cover"
-                  />
-                )}
-              </div>
-            </div>
-          </section>
+          <ServiceRichDetailsEditor
+            richDetails={pkgForm.rich_details || EMPTY_RICH_DETAILS}
+            onChange={(nextRich) => setPkgForm((prev) => ({ ...prev, rich_details: nextRich }))}
+            uploadingField={uploadingField}
+            onUploadSingle={onUploadSingle}
+            onGenerateFaqs={onGenerateFaqs}
+            sectionNumber="4"
+          />
         </div>
 
         {/* Live Customer Package Preview */}

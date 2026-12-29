@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   CalendarCheck,
@@ -33,6 +33,83 @@ import ServiceEditorPage from './components/ServiceEditorPage';
 import PackageEditorPage from './components/PackageEditorPage';
 import CategoriesManager from './components/CategoriesManager';
 import BeauticiansManager from './components/BeauticiansManager';
+import UsersManager from './components/UsersManager';
+import { EMPTY_RICH_DETAILS } from './components/ServiceRichDetailsEditor';
+
+function parseUrlListSafe(raw) {
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.filter(Boolean);
+    } catch {
+      return raw
+        .split(/[\n,|]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
+function parseRichDetailsSafe(raw) {
+  let obj = raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      obj = {};
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) obj = {};
+  return { ...EMPTY_RICH_DETAILS, ...obj };
+}
+
+function buildFormFromService(target, extra = {}) {
+  return createServiceFormState({
+    category_id: target.category_id,
+    subcategory_id: target.subcategory_id || '',
+    name: target.name,
+    description: target.description || '',
+    inclusions: target.inclusions || '',
+    duration_mins: target.duration_mins,
+    original_price: target.original_price,
+    price: target.price,
+    rating: target.rating ?? 4.8,
+    image: target.image || '',
+    video_url: target.video_url || '',
+    gallery_images: parseUrlListSafe(target.gallery_images),
+    gallery_videos: parseUrlListSafe(target.gallery_videos),
+    rich_details: parseRichDetailsSafe(target.rich_details),
+    badge: target.badge || '',
+    service_mode: target.service_mode,
+    is_package: Boolean(target.is_package),
+    ...extra
+  });
+}
+
+function createServiceFormState(overrides = {}) {
+  return {
+    category_id: '',
+    subcategory_id: '',
+    name: '',
+    description: '',
+    inclusions: '',
+    duration_mins: 45,
+    original_price: '',
+    price: '',
+    rating: 4.8,
+    image: '',
+    video_url: '',
+    gallery_images: [],
+    gallery_videos: [],
+    rich_details: { ...EMPTY_RICH_DETAILS },
+    badge: '',
+    service_mode: 'both',
+    is_package: false,
+    ...overrides
+  };
+}
 
 const BOOKING_STATUSES = ['Pending', 'Confirmed', 'Assigned', 'Completed', 'Cancelled'];
 
@@ -49,6 +126,7 @@ function parseAdminRoute(pathname) {
   if (pkgEditMatch) return { tab: 'packages', serviceMode: 'edit', editId: Number(pkgEditMatch[1]) };
   if (clean === '/packages') return { tab: 'packages', serviceMode: null, editId: null };
   if (clean === '/beauticians') return { tab: 'beauticians', serviceMode: null, editId: null };
+  if (clean === '/users') return { tab: 'users', serviceMode: null, editId: null };
   if (clean === '/coupons') return { tab: 'coupons', serviceMode: null, editId: null };
   if (clean === '/careers') return { tab: 'careers', serviceMode: null, editId: null };
   if (clean === '/reviews') return { tab: 'reviews', serviceMode: null, editId: null };
@@ -99,6 +177,7 @@ export default function App() {
   const [couponUsageModal, setCouponUsageModal] = useState(null);
   const [inquiries, setInquiries] = useState({ partners: [], contacts: [] });
   const [reviews, setReviews] = useState([]);
+  const [usersData, setUsersData] = useState({ users: [], recentLogins: [], summary: {} });
   const [reviewSearch, setReviewSearch] = useState('');
   const [editingReviewId, setEditingReviewId] = useState(null);
   const [reviewForm, setReviewForm] = useState({
@@ -139,21 +218,14 @@ export default function App() {
 
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [uploadingField, setUploadingField] = useState(null);
-  const [svcForm, setSvcForm] = useState({
-    category_id: '',
-    subcategory_id: '',
-    name: '',
-    description: '',
-    inclusions: '',
-    duration_mins: 45,
-    original_price: '',
-    price: '',
-    image: '',
-    video_url: '',
-    badge: '',
-    service_mode: 'both',
-    is_package: false
-  });
+  const hydratedEditKeyRef = useRef('');
+  const formDirtyRef = useRef(false);
+  const [svcForm, setSvcForm] = useState(() => createServiceFormState());
+
+  function updateSvcForm(next) {
+    formDirtyRef.current = true;
+    setSvcForm(next);
+  }
 
   const [beautForm, setBeautForm] = useState({
     name: '',
@@ -188,7 +260,7 @@ export default function App() {
     if (!isAdmin) return;
     setLoadingData(true);
     try {
-      const [sRes, vRes, bRes, svRes, cRes, btRes, cpRes, inqRes, carRes, revRes, prRes] = await Promise.all([
+      const [sRes, vRes, bRes, svRes, cRes, btRes, cpRes, inqRes, carRes, revRes, prRes, uRes] = await Promise.all([
         apiFetch('/admin/stats'),
         apiFetch('/admin/visitors').catch(() => null),
         apiFetch(`/admin/bookings?status=${statusFilter}`),
@@ -199,7 +271,8 @@ export default function App() {
         apiFetch('/admin/inquiries'),
         apiFetch('/admin/careers').catch(() => ({ vacancies: [], applications: [] })),
         apiFetch('/admin/reviews').catch(() => ({ reviews: [] })),
-        apiFetch('/admin/settings/pricing').catch(() => null)
+        apiFetch('/admin/settings/pricing').catch(() => null),
+        apiFetch('/admin/users').catch(() => ({ users: [], recentLogins: [], summary: {} }))
       ]);
       setStats(sRes.stats);
       setVisitorStats(vRes);
@@ -211,6 +284,7 @@ export default function App() {
       setInquiries(inqRes || { partners: [], contacts: [] });
       setCareersData(carRes || { vacancies: [], applications: [] });
       setReviews(revRes?.reviews || []);
+      setUsersData(uRes || { users: [], recentLogins: [], summary: {} });
       if (prRes && typeof prRes.hygiene_kit_fee === 'number') {
         setPricingForm({
           hygiene_kit_fee: prRes.hygiene_kit_fee,
@@ -342,34 +416,39 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (
+    const isEditRoute =
       (route.tab === 'services' || route.tab === 'packages') &&
       route.serviceMode === 'edit' &&
-      route.editId &&
-      services.length > 0
-    ) {
-      const target = services.find((s) => Number(s.id) === Number(route.editId));
-      if (target) {
-        setSvcForm({
-          category_id: target.category_id,
-          subcategory_id: target.subcategory_id || '',
-          name: target.name,
-          description: target.description || '',
-          inclusions: target.inclusions || '',
-          duration_mins: target.duration_mins,
-          original_price: target.original_price,
-          price: target.price,
-          image: target.image || '',
-          video_url: target.video_url || '',
-          badge: target.badge || '',
-          service_mode: target.service_mode,
-          is_package: Boolean(target.is_package)
-        });
-      }
+      route.editId;
+    if (!isEditRoute) {
+      hydratedEditKeyRef.current = '';
+      formDirtyRef.current = false;
+      return;
     }
-  }, [route.tab, route.serviceMode, route.editId, services]);
+
+    const editKey = `${route.tab}:${route.editId}`;
+    if (hydratedEditKeyRef.current === editKey) return;
+
+    const target = services.find((s) => Number(s.id) === Number(route.editId));
+    if (target) {
+      formDirtyRef.current = false;
+      setSvcForm(buildFormFromService(target));
+      hydratedEditKeyRef.current = editKey;
+    } else if (isAdmin) {
+      apiFetch(`/admin/services/${route.editId}`)
+        .then((res) => {
+          if (res?.service && hydratedEditKeyRef.current !== editKey && !formDirtyRef.current) {
+            setSvcForm(buildFormFromService(res.service));
+            hydratedEditKeyRef.current = editKey;
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isAdmin, route.tab, route.serviceMode, route.editId, services]);
 
   function openNewServiceModal() {
+    hydratedEditKeyRef.current = '';
+    formDirtyRef.current = false;
     const activeCat =
       (serviceCatFilter !== 'All' && categories.find((c) => c.slug === serviceCatFilter)) ||
       categories[0];
@@ -378,103 +457,152 @@ export default function App() {
         activeCat?.subcategories?.find((s) => s.slug === serviceSubFilter)) ||
       activeCat?.subcategories?.[0];
 
-    setSvcForm({
-      category_id: activeCat?.id || '',
-      subcategory_id: activeSub?.id || '',
-      name: '',
-      description: '',
-      inclusions: '',
-      duration_mins: 45,
-      original_price: '',
-      price: '',
-      image: '',
-      video_url: '',
-      badge: '',
-      service_mode: 'both',
-      is_package: false
-    });
+    setSvcForm(
+      createServiceFormState({
+        category_id: activeCat?.id || '',
+        subcategory_id: activeSub?.id || ''
+      })
+    );
     navigate('/services/new');
   }
 
   function openNewServiceIn(catId, subId = '') {
+    hydratedEditKeyRef.current = '';
+    formDirtyRef.current = false;
     const targetCat = categories.find((c) => String(c.id) === String(catId)) || categories[0];
     const targetSub =
       (subId && targetCat?.subcategories?.find((s) => String(s.id) === String(subId))) ||
       targetCat?.subcategories?.[0];
 
-    setSvcForm({
-      category_id: targetCat?.id || '',
-      subcategory_id: targetSub?.id || '',
-      name: '',
-      description: '',
-      inclusions: '',
-      duration_mins: 45,
-      original_price: '',
-      price: '',
-      image: '',
-      video_url: '',
-      badge: '',
-      service_mode: 'both',
-      is_package: false
-    });
+    setSvcForm(
+      createServiceFormState({
+        category_id: targetCat?.id || '',
+        subcategory_id: targetSub?.id || ''
+      })
+    );
     navigate('/services/new');
   }
 
   function openEditServiceModal(svc) {
-    setSvcForm({
-      category_id: svc.category_id,
-      subcategory_id: svc.subcategory_id || '',
-      name: svc.name,
-      description: svc.description || '',
-      inclusions: svc.inclusions || '',
-      duration_mins: svc.duration_mins,
-      original_price: svc.original_price,
-      price: svc.price,
-      image: svc.image || '',
-      video_url: svc.video_url || '',
-      badge: svc.badge || '',
-      service_mode: svc.service_mode,
-      is_package: Boolean(svc.is_package)
-    });
+    hydratedEditKeyRef.current = `services:${svc.id}`;
+    formDirtyRef.current = false;
+    setSvcForm(buildFormFromService(svc));
     navigate(`/services/${svc.id}/edit`);
+    apiFetch(`/admin/services/${svc.id}`)
+      .then((res) => {
+        if (
+          res?.service &&
+          hydratedEditKeyRef.current === `services:${svc.id}` &&
+          !formDirtyRef.current
+        ) {
+          setServices((prev) =>
+            prev.map((item) => (Number(item.id) === Number(res.service.id) ? res.service : item))
+          );
+          setSvcForm(buildFormFromService(res.service));
+        }
+      })
+      .catch(() => {});
   }
 
   function openNewPackageModal() {
-    setSvcForm({
-      category_id: categories[0]?.id || '',
-      subcategory_id: categories[0]?.subcategories?.[0]?.id || '',
-      name: '',
-      description: '',
-      inclusions: '',
-      duration_mins: 90,
-      original_price: '',
-      price: '',
-      image: '',
-      video_url: '',
-      badge: 'Value Combo',
-      service_mode: 'both',
-      is_package: true
-    });
+    hydratedEditKeyRef.current = '';
+    formDirtyRef.current = false;
+    setSvcForm(
+      createServiceFormState({
+        category_id: categories[0]?.id || '',
+        subcategory_id: categories[0]?.subcategories?.[0]?.id || '',
+        duration_mins: 90,
+        badge: 'Value Combo',
+        is_package: true
+      })
+    );
     navigate('/packages/new');
   }
 
   function openEditPackageModal(pkg) {
-    setSvcForm({
-      category_id: pkg.category_id,
-      subcategory_id: pkg.subcategory_id || '',
-      name: pkg.name,
-      description: pkg.description || '',
-      inclusions: pkg.inclusions || '',
-      duration_mins: pkg.duration_mins,
-      original_price: pkg.original_price,
-      price: pkg.price,
-      image: pkg.image || '',
-      video_url: pkg.video_url || '',
-      badge: pkg.badge || 'Value Combo',
-      service_mode: pkg.service_mode,
-      is_package: true
-    });
+    hydratedEditKeyRef.current = `packages:${pkg.id}`;
+    formDirtyRef.current = false;
+    setSvcForm(
+      buildFormFromService(pkg, {
+        badge: pkg.badge || 'Value Combo',
+        is_package: true
+      })
+    );
     navigate(`/packages/${pkg.id}/edit`);
+    apiFetch(`/admin/services/${pkg.id}`)
+      .then((res) => {
+        if (
+          res?.service &&
+          hydratedEditKeyRef.current === `packages:${pkg.id}` &&
+          !formDirtyRef.current
+        ) {
+          setServices((prev) =>
+            prev.map((item) => (Number(item.id) === Number(res.service.id) ? res.service : item))
+          );
+          setSvcForm(
+            buildFormFromService(res.service, {
+              badge: res.service.badge || 'Value Combo',
+              is_package: true
+            })
+          );
+        }
+      })
+      .catch(() => {});
+  }
+
+  async function uploadSingleMediaUrl(file, key = 'file') {
+    if (!file) return null;
+    setUploadingField(key);
+    try {
+      const res = await uploadMedia(file);
+      showToast(
+        file.type?.startsWith('video/')
+          ? 'Video uploaded to Cloudinary!'
+          : 'Image uploaded to Cloudinary!'
+      );
+      return res.url;
+    } catch (err) {
+      if (/401|unauthorized|expired|invalid token|authentication required/i.test(err.message || '')) {
+        handleLogout();
+        showToast('Session expired. Please sign in again.', 'error');
+      } else {
+        showToast(err.message, 'error');
+      }
+      return null;
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  async function handleGenerateFaqsForForm() {
+    setUploadingField('generate_faqs');
+    try {
+      const res = await apiFetch('/admin/services/generate-faqs', {
+        method: 'POST',
+        body: JSON.stringify({
+          category_id: svcForm.category_id,
+          subcategory_id: svcForm.subcategory_id,
+          name: svcForm.name,
+          duration_mins: svcForm.duration_mins,
+          service_mode: svcForm.service_mode,
+          inclusions: svcForm.inclusions,
+          is_package: svcForm.is_package
+        })
+      });
+      setSvcForm((prev) => ({
+        ...prev,
+        rich_details: {
+          ...EMPTY_RICH_DETAILS,
+          ...(prev.rich_details || {}),
+          faqs: res.faqs || []
+        }
+      }));
+      showToast('Generated 5 tailored FAQs for this service!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setUploadingField(null);
+    }
   }
 
   async function handleFileUpload(e, field) {
@@ -509,18 +637,27 @@ export default function App() {
     const payload = isPkgTab ? { ...svcForm, is_package: true } : svcForm;
     try {
       if (route.serviceMode === 'new') {
-        await apiFetch('/admin/services', {
+        const res = await apiFetch('/admin/services', {
           method: 'POST',
           body: JSON.stringify(payload)
         });
+        if (res?.service) {
+          setServices((prev) => [res.service, ...prev]);
+        }
         showToast(isPkgTab ? 'Package created' : 'Service created');
       } else {
-        await apiFetch(`/admin/services/${route.editId}`, {
+        const res = await apiFetch(`/admin/services/${route.editId}`, {
           method: 'PUT',
           body: JSON.stringify(payload)
         });
+        if (res?.service) {
+          setServices((prev) =>
+            prev.map((item) => (Number(item.id) === Number(res.service.id) ? res.service : item))
+          );
+        }
         showToast(isPkgTab ? 'Package updated' : 'Service updated');
       }
+      hydratedEditKeyRef.current = '';
       navigate(isPkgTab ? '/packages' : '/services');
       loadAdminData();
     } catch (err) {
@@ -626,6 +763,7 @@ export default function App() {
 
   const navItems = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'users', label: 'Users List', icon: UserCheck },
     { id: 'bookings', label: 'Bookings', icon: CalendarCheck },
     { id: 'categories', label: 'Categories', icon: Layers },
     { id: 'services', label: 'Services', icon: Scissors },
@@ -1320,11 +1458,12 @@ export default function App() {
             <ServiceEditorPage
               mode={route.serviceMode}
               svcForm={svcForm}
-              setSvcForm={setSvcForm}
+              setSvcForm={updateSvcForm}
               categories={categories}
               uploadingField={uploadingField}
               saving={savingService}
-              onFileUpload={handleFileUpload}
+              onUploadSingle={uploadSingleMediaUrl}
+              onGenerateFaqs={handleGenerateFaqsForForm}
               onSubmit={handleSaveService}
               onCancel={() => navigate('/services')}
             />
@@ -1526,6 +1665,20 @@ export default function App() {
                             <span className="line-through text-gray-400">₹{svc.original_price}</span> •{' '}
                             {svc.duration_mins}m
                           </p>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] font-semibold">
+                            <span className="bg-rose-50 text-[#7A132B] px-2 py-0.5 rounded-full">
+                              {1 + parseUrlListSafe(svc.gallery_images).length} Photo
+                              {1 + parseUrlListSafe(svc.gallery_images).length > 1 ? 's' : ''}
+                            </span>
+                            {(svc.video_url || parseUrlListSafe(svc.gallery_videos).length > 0) && (
+                              <span className="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full">
+                                {(svc.video_url ? 1 : 0) + parseUrlListSafe(svc.gallery_videos).length} Video
+                              </span>
+                            )}
+                            <span className="bg-stone-100 text-gray-700 px-2 py-0.5 rounded-full">
+                              {(parseRichDetailsSafe(svc.rich_details).faqs || []).length}/5 FAQs
+                            </span>
+                          </div>
                           <div className="flex items-center gap-2 mt-2.5">
                             <button
                               onClick={() => openEditServiceModal(svc)}
@@ -1567,12 +1720,13 @@ export default function App() {
             <PackageEditorPage
               mode={route.serviceMode}
               pkgForm={svcForm}
-              setPkgForm={setSvcForm}
+              setPkgForm={updateSvcForm}
               categories={categories}
               allServices={services}
               uploadingField={uploadingField}
               saving={savingService}
-              onFileUpload={handleFileUpload}
+              onUploadSingle={uploadSingleMediaUrl}
+              onGenerateFaqs={handleGenerateFaqsForForm}
               onSubmit={handleSaveService}
               onCancel={() => navigate('/packages')}
             />
@@ -2765,6 +2919,8 @@ export default function App() {
               </div>
             </div>
           )}
+
+          {tab === 'users' && <UsersManager usersData={usersData} onToast={showToast} />}
         </main>
       </div>
 

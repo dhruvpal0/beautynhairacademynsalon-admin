@@ -3,16 +3,16 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
-  Image as ImageIcon,
   Loader2,
   Plus,
   Save,
   Sparkles,
+  Star,
   Tag,
-  Trash2,
-  Upload,
-  Video
+  Trash2
 } from 'lucide-react';
+import ServiceMediaEditor from './ServiceMediaEditor';
+import ServiceRichDetailsEditor, { EMPTY_RICH_DETAILS } from './ServiceRichDetailsEditor';
 
 export default function ServiceEditorPage({
   mode,
@@ -21,7 +21,8 @@ export default function ServiceEditorPage({
   categories,
   uploadingField,
   saving,
-  onFileUpload,
+  onUploadSingle,
+  onGenerateFaqs,
   onSubmit,
   onCancel
 }) {
@@ -305,7 +306,7 @@ export default function ServiceEditorPage({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-gray-700">Service Mode</label>
                 <select
@@ -328,6 +329,18 @@ export default function ServiceEditorPage({
                   className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#7A132B]"
                 />
               </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-gray-700">Service Rating (1.0–5.0)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="5"
+                  step="0.1"
+                  value={svcForm.rating ?? 4.8}
+                  onChange={(e) => setSvcForm({ ...svcForm, rating: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#7A132B]"
+                />
+              </div>
             </div>
 
             <label className="flex items-center gap-2.5 text-sm font-semibold text-gray-700 pt-1 cursor-pointer">
@@ -341,90 +354,24 @@ export default function ServiceEditorPage({
             </label>
           </section>
 
-          {/* Section 4: Media (Cloudinary Image & Video) */}
-          <section className="bg-white rounded-3xl border border-stone-200 p-6 space-y-4 shadow-2xs">
-            <h3 className="text-base font-bold text-[#121014] border-b border-stone-100 pb-3">
-              4. Service Image &amp; Video (Cloudinary)
-            </h3>
+          {/* Section 4: Multiple Images & Videos */}
+          <ServiceMediaEditor
+            form={svcForm}
+            setForm={setSvcForm}
+            uploadingField={uploadingField}
+            onUploadSingle={onUploadSingle}
+            sectionNumber="4"
+          />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {/* Image Upload */}
-              <div className="space-y-3 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#121014] flex items-center gap-1.5">
-                    <ImageIcon className="w-4 h-4 text-[#7A132B]" /> Service Image
-                  </span>
-                  <label className="inline-flex items-center gap-1.5 bg-[#121014] hover:bg-[#7A132B] text-white text-[11px] font-bold px-3.5 py-1.5 rounded-full cursor-pointer transition">
-                    <Upload className="w-3.5 h-3.5" />
-                    {uploadingField === 'image' ? 'Uploading...' : 'Upload Image'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      disabled={Boolean(uploadingField)}
-                      onChange={(e) => onFileUpload(e, 'image')}
-                    />
-                  </label>
-                </div>
-                <input
-                  type="url"
-                  placeholder="Or paste Image URL"
-                  value={svcForm.image}
-                  onChange={(e) => setSvcForm({ ...svcForm, image: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-xs"
-                />
-                {svcForm.image ? (
-                  <img
-                    src={svcForm.image}
-                    alt="Service Preview"
-                    className="h-44 w-full object-cover rounded-xl border border-stone-200"
-                  />
-                ) : (
-                  <div className="h-44 rounded-xl border-2 border-dashed border-stone-200 flex items-center justify-center text-xs text-gray-400">
-                    No image selected yet
-                  </div>
-                )}
-              </div>
-
-              {/* Video Upload */}
-              <div className="space-y-3 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#121014] flex items-center gap-1.5">
-                    <Video className="w-4 h-4 text-[#7A132B]" /> Service Video (Optional)
-                  </span>
-                  <label className="inline-flex items-center gap-1.5 bg-[#7A132B] hover:bg-[#121014] text-white text-[11px] font-bold px-3.5 py-1.5 rounded-full cursor-pointer transition">
-                    <Video className="w-3.5 h-3.5" />
-                    {uploadingField === 'video_url' ? 'Uploading...' : 'Upload Video'}
-                    <input
-                      type="file"
-                      accept="video/*"
-                      className="hidden"
-                      disabled={Boolean(uploadingField)}
-                      onChange={(e) => onFileUpload(e, 'video_url')}
-                    />
-                  </label>
-                </div>
-                <input
-                  type="url"
-                  placeholder="Or paste Video URL (MP4 / Cloudinary)"
-                  value={svcForm.video_url}
-                  onChange={(e) => setSvcForm({ ...svcForm, video_url: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-xs"
-                />
-                {svcForm.video_url ? (
-                  <video
-                    src={svcForm.video_url}
-                    controls
-                    className="h-44 w-full rounded-xl bg-black object-cover"
-                  />
-                ) : (
-                  <div className="h-44 rounded-xl border-2 border-dashed border-stone-200 flex items-center justify-center text-xs text-gray-400">
-                    No video uploaded (optional)
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
+          {/* Section 5: Rich Details (Overview, Steps, Products, Care, FAQs) */}
+          <ServiceRichDetailsEditor
+            richDetails={svcForm.rich_details || EMPTY_RICH_DETAILS}
+            onChange={(nextRich) => setSvcForm((prev) => ({ ...prev, rich_details: nextRich }))}
+            uploadingField={uploadingField}
+            onUploadSingle={onUploadSingle}
+            onGenerateFaqs={onGenerateFaqs}
+            sectionNumber="5"
+          />
         </div>
 
         {/* Right Column: Live Customer Preview */}
@@ -459,13 +406,29 @@ export default function ServiceEditorPage({
                     {svcForm.badge}
                   </span>
                 )}
+                {((svcForm.gallery_images?.length || 0) > 0 ||
+                  svcForm.video_url ||
+                  (svcForm.gallery_videos?.length || 0) > 0) && (
+                  <span className="absolute bottom-2.5 right-2.5 bg-black/75 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full">
+                    {1 + (svcForm.gallery_images?.length || 0)} Photos
+                    {svcForm.video_url || (svcForm.gallery_videos?.length || 0) > 0
+                      ? ` • ${(svcForm.video_url ? 1 : 0) + (svcForm.gallery_videos?.length || 0)} Videos`
+                      : ''}
+                  </span>
+                )}
               </div>
 
               <div className="p-4 space-y-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#7A132B]">
-                  {selectedCat?.name || 'Category'}
-                  {selectedSub ? ` • ${selectedSub.name}` : ''}
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#7A132B] truncate">
+                    {selectedCat?.name || 'Category'}
+                    {selectedSub ? ` • ${selectedSub.name}` : ''}
+                  </p>
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#121014]">
+                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                    {svcForm.rating || 4.8}
+                  </span>
+                </div>
 
                 <h4 className="font-bold text-sm text-[#121014] leading-snug">
                   {svcForm.name || 'Your Service Title'}
