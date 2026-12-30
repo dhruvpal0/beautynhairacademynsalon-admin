@@ -386,7 +386,12 @@ export default function ServiceMediaEditor({
 
         {(galleryImages.length > 0 || uploadingField === 'gallery_images') && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-            {galleryImages.map((imgUrl, idx) => (
+            {galleryImages.map((imgUrl, idx) => {
+              const metaList = Array.isArray(form?.rich_details?.gallery_meta)
+                ? form.rich_details.gallery_meta
+                : [];
+              const imgMeta = metaList.find((m) => m?.url === imgUrl);
+              return (
               <div
                 key={`${imgUrl}-${idx}`}
                 className="relative group rounded-xl overflow-hidden border border-stone-200 bg-white shadow-2xs"
@@ -394,7 +399,24 @@ export default function ServiceMediaEditor({
                 <span className="absolute top-1.5 left-1.5 bg-black/70 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">
                   #{idx + 1}
                 </span>
-                <img src={imgUrl} alt={`Gallery ${idx + 1}`} className="w-full h-24 object-cover" />
+                {imgMeta?.source === 'ai-generated' && (
+                  <span
+                    className="absolute top-1.5 right-1.5 bg-amber-500/95 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md"
+                    title={imgMeta.disclosure || 'AI-generated illustration'}
+                  >
+                    AI Preview
+                  </span>
+                )}
+                <img
+                  src={imgUrl}
+                  alt={imgMeta?.caption || `Gallery ${idx + 1}`}
+                  className="w-full h-24 object-cover"
+                />
+                {imgMeta?.caption && (
+                  <p className="px-2 py-1 text-[10px] text-gray-600 truncate border-t border-stone-100 bg-stone-50" title={imgMeta.caption}>
+                    {imgMeta.caption}
+                  </p>
+                )}
                 <div className="p-1.5 flex items-center justify-between gap-1 bg-white border-t border-stone-100">
                   <div className="flex items-center gap-0.5">
                     <button
@@ -434,7 +456,8 @@ export default function ServiceMediaEditor({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
             {uploadingField === 'gallery_images' && (
               <div className="h-32 rounded-xl border-2 border-dashed border-[#7A132B]/40 bg-rose-50/40 flex flex-col items-center justify-center gap-1.5 text-[11px] font-bold text-[#7A132B]">
                 <Loader2 className="w-5 h-5 animate-spin" />

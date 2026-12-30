@@ -147,7 +147,7 @@ export default function UsersManager({ usersData, onToast }) {
     const baseActivities = usersData?.recentActivities || [];
     const baseLogins = usersData?.recentLogins || [];
     const canFilterLocally = baseActivities.length < 250 && baseLogins.length < 150;
-    if (canFilterLocally && nextPreset !== 'custom') {
+    if (canFilterLocally) {
       return;
     }
 

@@ -28,7 +28,9 @@ export const EMPTY_RICH_DETAILS = {
   before_care: [],
   after_care: [],
   faqs: [],
-  extra_sections: []
+  extra_sections: [],
+  illustrative_comparisons: [],
+  gallery_meta: []
 };
 
 function parseRichDetailsSafe(raw) {
@@ -199,6 +201,53 @@ export default function ServiceRichDetailsEditor({
   function removeExtraSection(idx) {
     patch({
       extra_sections: (details.extra_sections || []).filter((_, i) => i !== idx)
+    });
+  }
+
+  /* -------- Illustrative Before & After Comparisons -------- */
+  function addComparison() {
+    patch({
+      illustrative_comparisons: [
+        ...(details.illustrative_comparisons || []),
+        {
+          key: `ai-style-preview-${Date.now()}`,
+          title: 'Illustrative Before & After',
+          description: '',
+          before_image: '',
+          after_image: '',
+          result_detail_image: '',
+          comparison_image: '',
+          before_alt: '',
+          after_alt: '',
+          detail_alt: '',
+          comparison_alt: '',
+          source: 'ai-generated',
+          illustration_only: true,
+          disclosure: 'AI-generated illustration — not actual client results. Finish may vary.'
+        }
+      ]
+    });
+  }
+
+  function updateComparison(idx, field, val) {
+    patch({
+      illustrative_comparisons: (details.illustrative_comparisons || []).map((c, i) => {
+        if (i !== idx) return c;
+        const next = { ...c, [field]: val };
+        if (field === 'source') {
+          next.illustration_only = val !== 'owner-verified';
+          if (val !== 'owner-verified' && !next.disclosure) {
+            next.disclosure = 'AI-generated illustration — not actual client results. Finish may vary.';
+          }
+        }
+        return next;
+      })
+    });
+  }
+
+  function removeComparison(idx) {
+    patch({
+      illustrative_comparisons: (details.illustrative_comparisons || []).filter((_, i) => i !== idx)
     });
   }
 
@@ -942,6 +991,155 @@ export default function ServiceRichDetailsEditor({
                     className="w-12 h-10 rounded-lg object-cover border border-stone-200"
                   />
                 )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* H. Illustrative Before & After Comparisons */}
+      <div className="bg-stone-50 rounded-2xl border border-stone-200/80 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#7A132B] flex items-center gap-1.5">
+              <ImageIcon className="w-4 h-4" /> H. Illustrative Before &amp; After
+            </h4>
+            <p className="text-[11px] text-gray-500">
+              Manage Before, After, Result Detail &amp; Comparison previews with mandatory AI illustration or owner-verified labeling.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={addComparison}
+            className="inline-flex items-center gap-1 bg-[#121014] hover:bg-[#7A132B] text-white text-[11px] font-bold px-3 py-1.5 rounded-full cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Comparison
+          </button>
+        </div>
+
+        {(details.illustrative_comparisons || []).map((comp, idx) => {
+          const isAi = comp.source !== 'owner-verified';
+          const roles = [
+            { field: 'before_image', altField: 'before_alt', label: 'Before Photo' },
+            { field: 'after_image', altField: 'after_alt', label: 'After Photo' },
+            { field: 'result_detail_image', altField: 'detail_alt', label: 'Result Detail (Close-up)' },
+            { field: 'comparison_image', altField: 'comparison_alt', label: 'Combined Comparison (Optional)' }
+          ];
+          return (
+            <div key={comp.key || idx} className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 flex-1">
+                  <input
+                    type="text"
+                    placeholder="Section Title (e.g. Illustrative Before & After)"
+                    value={comp.title || ''}
+                    onChange={(e) => updateComparison(idx, 'title', e.target.value)}
+                    className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-bold"
+                  />
+                  <select
+                    value={comp.source || 'ai-generated'}
+                    onChange={(e) => updateComparison(idx, 'source', e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs font-bold bg-white"
+                  >
+                    <option value="ai-generated">AI-Generated Illustration</option>
+                    <option value="owner-verified">Owner-Verified Client Photo</option>
+                  </select>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      isAi ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    }`}
+                  >
+                    {isAi ? 'Illustration Only' : 'Verified Result'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeComparison(idx)}
+                  className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                  title="Remove comparison block"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <textarea
+                rows={2}
+                placeholder="Caption / styling preview description..."
+                value={comp.description || ''}
+                onChange={(e) => updateComparison(idx, 'description', e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg border border-stone-200 text-xs"
+              />
+
+              <input
+                type="text"
+                placeholder="Visible Disclosure (required for AI illustrations)"
+                value={comp.disclosure || ''}
+                onChange={(e) => updateComparison(idx, 'disclosure', e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg border border-stone-200 text-xs text-amber-900 bg-amber-50/40"
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {roles.map(({ field, altField, label }) => {
+                  const upKey = `ba-${idx}-${field}`;
+                  const imgVal = comp[field] || '';
+                  return (
+                    <div key={field} className="rounded-xl border border-stone-200/80 bg-stone-50/60 p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#121014]">{label}</span>
+                        <div className="flex items-center gap-1">
+                          <label className="inline-flex items-center gap-1 bg-[#7A132B] hover:bg-[#121014] text-white text-[10px] font-bold px-2.5 py-1 rounded-full cursor-pointer">
+                            <Upload className="w-3 h-3" />
+                            {uploadingField === upKey ? 'Uploading...' : imgVal ? 'Replace' : 'Upload'}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={Boolean(uploadingField)}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                const url = await onUploadSingle(file, upKey);
+                                if (url) updateComparison(idx, field, url);
+                              }}
+                            />
+                          </label>
+                          {imgVal && (
+                            <button
+                              type="button"
+                              onClick={() => updateComparison(idx, field, '')}
+                              className="p-1 text-red-600 hover:bg-red-50 rounded-full cursor-pointer"
+                              title={`Remove ${label}`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {imgVal && (
+                        <img
+                          src={imgVal}
+                          alt={comp[altField] || label}
+                          className="w-full h-28 object-contain bg-[#FBF9F5] rounded-lg border border-stone-200"
+                        />
+                      )}
+                      <input
+                        type="url"
+                        placeholder={`${label} URL`}
+                        value={imgVal}
+                        onChange={(e) => updateComparison(idx, field, e.target.value)}
+                        className="w-full px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-[11px]"
+                      />
+                      <input
+                        type="text"
+                        placeholder={`${label} alt text`}
+                        value={comp[altField] || ''}
+                        onChange={(e) => updateComparison(idx, altField, e.target.value)}
+                        className="w-full px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-[11px]"
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );
